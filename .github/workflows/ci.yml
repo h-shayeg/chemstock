@@ -41,6 +41,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
         run: pip install -e ".[dev]"
+      # The runner has PostgreSQL's programs installed; with them the bundled
+      # server's end-to-end test (tests/test_launcher.py) runs too.
+      - name: Find PostgreSQL's programs
+        run: echo "CHEMSTOCK_PG_BIN=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -n 1)" >> "$GITHUB_ENV"
       - name: Lint
         run: ruff check .
       - name: Test

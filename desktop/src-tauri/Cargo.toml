@@ -1,0 +1,23 @@
+[package]
+name = "chemstock-desktop"
+# The app's version lives in desktop/package.json (tauri.conf.json reads it).
+version = "0.0.0"
+description = "ChemStock's Windows shell: the interface in a native window, with the bundled server"
+license = "MIT"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+
+# A small, fast program.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

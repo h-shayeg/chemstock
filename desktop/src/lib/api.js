@@ -1,6 +1,14 @@
 // The only place that talks to the ChemStock API.
-// The base address comes from VITE_API_BASE (default "/api", proxied to the API).
-const BASE = (import.meta.env.VITE_API_BASE ?? '/api').replace(/\/$/, '');
+
+// Where the API is. The Windows app (desktop/src-tauri) sets
+// window.__CHEMSTOCK_API_BASE__ to its bundled server, which listens on a free
+// port of 127.0.0.1. Otherwise VITE_API_BASE decides (default "/api", proxied
+// to the API by nginx or Vite).
+export function resolveBase(injected, configured) {
+  return (injected || configured || '/api').replace(/\/$/, '');
+}
+
+const BASE = resolveBase(globalThis.__CHEMSTOCK_API_BASE__, import.meta.env.VITE_API_BASE);
 const TOKEN_KEY = 'chemstock.token';
 
 const MESSAGES = {

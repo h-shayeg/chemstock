@@ -43,6 +43,26 @@ from GitHub Releases when online, and can be updated offline by running a newer
 installer. The plan is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the
 visual language in [docs/DESIGN.md](docs/DESIGN.md).
 
+### Windows installer
+
+GitHub Actions builds `ChemStock_<version>_x64-setup.exe` (see
+[packaging/README.md](packaging/README.md)): from the run's "Artifacts", or from
+the release page once a version is released. It installs for the current user,
+without administrator rights, and contains everything: the interface, the API
+and PostgreSQL. No internet connection is needed to run it.
+
+- **First start** takes 10-20 seconds while the database is created; later
+  starts take a few seconds. The window opens when the server is ready.
+- **First login**: the app creates the owner account `admin` with a random
+  password, written to `%LOCALAPPDATA%\ChemStockData\initial-password.txt`. Log in
+  with it, change the password, then delete the file.
+- **Data** lives in `%LOCALAPPDATA%\ChemStockData` (database in `pgdata`, logs in
+  `logs`). Uninstalling keeps it.
+- **Windows SmartScreen** warns on the first install because the installer is
+  not signed with a paid certificate: "More info", then "Run anyway".
+- Windows 10 and 11 normally have the WebView2 engine the app uses. If one does
+  not, the installer downloads it, which needs internet once.
+
 Preview the interface in a browser (needs Docker and a `.env` file):
 
 ```bash
@@ -160,8 +180,11 @@ src/chemstock/
   ghs_cache.py       caches PubChem answers in the database
   users.py, security.py, tokens.py, permissions.py, throttle.py   accounts and login
   cli.py, demo.py    command line tools and example data
+  launcher.py        the Windows app's bundled server: PostgreSQL, migrations, API
 migrations/          Alembic database migrations
 tests/               pytest tests (and sample PubChem answers in tests/data)
+desktop/             the desktop interface (Svelte); src-tauri/ is its Windows shell
+packaging/           building the bundled server and the Windows installer
 ```
 
 ## Safety note

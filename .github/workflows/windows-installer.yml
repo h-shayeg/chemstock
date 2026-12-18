@@ -1,0 +1,105 @@
+name: Windows installer
+
+# Builds ChemStock's Windows installer (packaging/README.md explains each part).
+# It runs only when the Windows build itself changes, on a version tag, or by
+# hand, because a Windows build takes 15-25 minutes.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "desktop/src-tauri/**"
+      - "desktop/package.json"
+      - "src/chemstock/launcher.py"
+      - "pyproject.toml"
+      - ".github/workflows/windows-installer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # EDB's portable PostgreSQL; 17 like the CI tests and the Docker preview.
+  POSTGRES_VERSION: "17.12-4"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          $version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            throw "Tag ${{ github.ref_name }} does not match desktop/package.json ($version)"
+          }
+
+      # 1. The server: the API frozen with PyInstaller.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install the API and PyInstaller
+        run: pip install . "pyinstaller>=6.11"
+      - name: Freeze the server
+        run: pyinstaller packaging/chemstock-server.spec --noconfirm --distpath packaging/build --workpath packaging/build/work
+
+      # 2. PostgreSQL, checked against EDB's published checksum.
+      - name: Download PostgreSQL
+        run: ./packaging/fetch-postgres.ps1 -Version $env:POSTGRES_VERSION -Destination packaging/build/postgres
+
+      # 3. Start the frozen server for real before packaging it.
+      - name: Smoke test
+        run: python packaging/smoke_test.py --server packaging/build/server/chemstock-server.exe --pg-bin packaging/build/postgres/bin
+
+      - name: Put the server and PostgreSQL into the app's resources
+        run: |
+          New-Item -ItemType Directory -Force desktop/src-tauri/resources | Out-Null
+          Move-Item packaging/build/server desktop/src-tauri/resources/server
+          Move-Item packaging/build/postgres desktop/src-tauri/resources/postgres
+
+      # 4. The Tauri shell and the NSIS installer.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install the interface's dependencies
+        working-directory: desktop
+        run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - name: Build the installer
+        working-directory: desktop
+        run: npm run tauri build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chemstock-windows-installer
+          path: desktop/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  # On a version tag: a draft GitHub Release with the installer. Check it and
+  # press "Publish release" on GitHub.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: chemstock-windows-installer
+          path: installer
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: installer/*.exe
+          fail_on_unmatched_files: true
