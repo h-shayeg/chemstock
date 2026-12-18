@@ -15,6 +15,8 @@ it in every pull request.
 - **Desktop app** (`desktop/`, Svelte 5 + Vite): design tokens (flame-test
   palette), caesium logo, flask gauge, login screen and a placeholder workbench.
   Browser preview: `docker compose up -d --build`, then http://localhost:8080.
+- **Docker preview**: the API gets 60 seconds to start before failed health
+  checks count, so `docker compose up` does not give up on a slow computer.
 
 ## Roadmap (one pull request each)
 
