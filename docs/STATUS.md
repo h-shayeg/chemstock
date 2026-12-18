@@ -17,6 +17,8 @@ it in every pull request.
   Browser preview: `docker compose up -d --build`, then http://localhost:8080.
 - **Docker preview**: the API gets 60 seconds to start before failed health
   checks count, so `docker compose up` does not give up on a slow computer.
+- **Login screen**: the red notebook margin line was removed; it looked like
+  a rendering fault.
 
 ## Roadmap (one pull request each)
 

@@ -164,7 +164,7 @@
     min-height: 100vh;
   }
 
-  /* An index card from the notebook, with its red margin line */
+  /* An index card from the notebook */
   .sheet {
     position: relative;
     display: flex;
@@ -173,19 +173,10 @@
     background: var(--card);
   }
 
-  .sheet::before {
-    content: '';
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 2rem;
-    width: 1px;
-    background: color-mix(in srgb, var(--strontium) 40%, transparent);
-  }
-
   .sheet-inner {
     width: 100%;
     padding-block: 3rem 2rem;
-    padding-inline: 4rem 2.75rem;
+    padding-inline: 2.75rem;
   }
 
   .sheet-inner > :global(*) {
