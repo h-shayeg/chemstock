@@ -16,6 +16,7 @@ server. Standard library only, so it can test the frozen program anywhere.
 import argparse
 import json
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -24,6 +25,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 
 TAURI_ORIGIN = "http://tauri.localhost"
@@ -210,19 +212,26 @@ def main() -> int:
         if args.server
         else [sys.executable, "-m", "chemstock.launcher"]
     )
-    with tempfile.TemporaryDirectory(
-        prefix="chemstock-smoke-", ignore_cleanup_errors=True
-    ) as temporary:
-        data_dir = Path(temporary) / "data"
-        try:
-            run(command, args.pg_bin.absolute(), data_dir)
-        except SmokeTestError as error:
-            print_logs(data_dir)
-            print(f"SMOKE TEST FAILED: {error}", file=sys.stderr)
-            return 1
-        except Exception:
-            print_logs(data_dir)
-            raise
+    # Not tempfile.TemporaryDirectory: on Windows, Python 3.13 gives that folder
+    # an access list for its owner, SYSTEM and Administrators only. On a CI
+    # runner (an elevated administrator) the owner is the Administrators group,
+    # which initdb's restricted token cannot use: "Permission denied". A plain
+    # folder in the temp folder keeps the user's own permissions, like
+    # %LOCALAPPDATA%\ChemStockData does in the real app.
+    work = Path(tempfile.gettempdir()) / f"chemstock-smoke-{uuid.uuid4().hex[:8]}"
+    data_dir = work / "data"
+    data_dir.mkdir(parents=True)
+    try:
+        run(command, args.pg_bin.absolute(), data_dir)
+    except SmokeTestError as error:
+        print_logs(data_dir)
+        print(f"SMOKE TEST FAILED: {error}", file=sys.stderr)
+        return 1
+    except Exception:
+        print_logs(data_dir)
+        raise
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
     print("Smoke test passed.")
     return 0
 
