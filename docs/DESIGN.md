@@ -40,8 +40,8 @@ switched on from the settings screen.
 - **Logo**: the caesium tile of the periodic table. Cs stands for ChemStock;
   atomic number 55.
 - **Notebook entry header**: every screen opens with a page number and the
-  Jalali date, like an entry in a lab notebook. Forms sit on a sheet with a red
-  margin line.
+  Jalali date, like an entry in a lab notebook. Forms sit on a white
+  sheet, like an index card.
 - **Millimetre graph paper** as the page background.
 - **Flask gauge** (`Flask.svelte`): an Erlenmeyer flask whose liquid level shows
   the amount left, coloured by status. It fills when it appears and its surface
