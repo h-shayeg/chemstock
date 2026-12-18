@@ -50,5 +50,18 @@ services:
       timeout: 3s
       retries: 10
 
+  # Browser preview of the desktop app's interface: http://localhost:8080
+  ui:
+    build:
+      context: ./desktop
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org/}
+    image: chemstock-ui
+    ports:
+      - "${UI_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   pgdata:

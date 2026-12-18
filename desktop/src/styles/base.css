@@ -1,0 +1,253 @@
+/* ChemStock design tokens and shared styles. See docs/DESIGN.md.
+   Components use these tokens; no raw colour values elsewhere. */
+
+:root {
+  color-scheme: light;
+
+  /* Paper and ink: a lab notebook */
+  --paper: #fbf9f4;
+  --paper-2: #f3efe6;
+  --card: #ffffff;
+  --ink: #1b2238;
+  --ink-2: #4a5168;
+  --ink-3: #6e7386;
+  --line: #ddd6c8;
+  --grid: rgb(27 34 56 / 4%);
+  --grid-strong: rgb(27 34 56 / 7%);
+
+  /* Flame-test palette */
+  --copper: #0e7c74;
+  --copper-deep: #0a5e58;
+  --copper-wash: #e3f2ef;
+  --on-copper: #ffffff;
+  --sodium: #d98e04;
+  --sodium-ink: #8a5a00;
+  --sodium-wash: #fbf0d9;
+  --strontium: #c21f3a;
+  --strontium-wash: #fbe4e8;
+  --potassium: #7b61d1;
+  --potassium-wash: #eeeafb;
+  --barium: #4e9a3a;
+  --barium-ink: #2f6b22;
+  --barium-wash: #e6f2e0;
+
+  --font-fa: 'Vazirmatn Variable', 'Vazirmatn', Tahoma, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Vazirmatn Variable', ui-monospace, Consolas, monospace;
+  --radius: 6px;
+  --focus: 0 0 0 3px color-mix(in srgb, var(--copper) 35%, transparent);
+}
+
+/* "Fume hood at night"; switched on from the settings screen (later step). */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #0f1420;
+  --paper-2: #141a28;
+  --card: #182033;
+  --ink: #ece8de;
+  --ink-2: #b9b6ad;
+  --ink-3: #8d8f99;
+  --line: #2a3349;
+  --grid: rgb(236 232 222 / 3%);
+  --grid-strong: rgb(236 232 222 / 5%);
+  --copper: #3fb8ac;
+  --copper-deep: #2b958b;
+  --copper-wash: #133a39;
+  --on-copper: #0f1420;
+  --sodium: #f0b232;
+  --sodium-ink: #f0b232;
+  --sodium-wash: #3a2d10;
+  --strontium: #ff5a72;
+  --strontium-wash: #3d1720;
+  --potassium: #a893ff;
+  --potassium-wash: #2a2347;
+  --barium: #7cc965;
+  --barium-ink: #7cc965;
+  --barium-wash: #1d3318;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: var(--font-fa);
+  color: var(--ink);
+  background: var(--paper);
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Millimetre graph paper */
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(var(--grid-strong) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-strong) 1px, transparent 1px),
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size:
+    40px 40px,
+    40px 40px,
+    8px 8px,
+    8px 8px;
+}
+
+/* Never letter-space Persian: it breaks the joins between letters. */
+h1,
+h2,
+h3 {
+  margin: 0 0 0.5rem;
+  line-height: 1.35;
+  font-weight: 800;
+}
+
+p {
+  margin: 0 0 1rem;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+::selection {
+  background: var(--copper-wash);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* Notebook entry header: page number and Jalali date */
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block-end: 2rem;
+  padding-block-end: 0.6rem;
+  border-block-end: 1px dashed var(--line);
+  font-size: 0.82rem;
+  color: var(--ink-3);
+}
+
+.field {
+  display: grid;
+  gap: 0.35rem;
+  margin-block-end: 1.1rem;
+}
+
+.field label {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.input {
+  width: 100%;
+  height: 46px;
+  padding-inline: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  transition: border-color 0.15s;
+}
+
+.input:hover {
+  border-color: color-mix(in srgb, var(--ink) 30%, var(--line));
+}
+
+.input:focus-visible {
+  border-color: var(--copper);
+}
+
+.input[dir='ltr'] {
+  text-align: left;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 46px;
+  padding-inline: 1.25rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    transform 0.05s;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.btn.primary {
+  background: var(--copper);
+  color: var(--on-copper);
+  box-shadow: inset 0 -3px 0 var(--copper-deep);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--copper-deep);
+}
+
+.btn.ghost {
+  background: transparent;
+  color: var(--ink-2);
+  border-color: var(--line);
+}
+
+.btn.ghost:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.btn.block {
+  width: 100%;
+}
+
+.alert {
+  margin-block-end: 1rem;
+  padding: 0.75rem 0.9rem;
+  border-inline-start: 3px solid var(--strontium);
+  border-radius: var(--radius);
+  background: var(--strontium-wash);
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

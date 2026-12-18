@@ -27,15 +27,46 @@ run on every push.
 - **Authentication and roles**: JWT access tokens, Argon2 password hashing, four
   roles (viewer, member, admin, owner), admin permissions controlled by the owner,
   password changes that revoke old tokens, and rate limiting of password guessing.
-- **Persian web pages (in progress)**: a right-to-left interface at `/ui` with
-  Persian (Jalali) dates. It works without internet access: the style sheet and
-  the font are served by the app itself. So far: login and a dashboard.
+- **Desktop app for Windows (in progress)**: a right-to-left Persian interface
+  with Jalali dates that works without internet access. It will ship as an
+  installable `.exe` with the server built in and update itself from GitHub
+  Releases. So far: the design system and the login screen.
+- **Persian web pages** (earlier version, to be replaced by the desktop app):
+  login and a dashboard at `/ui`.
+
+## Desktop app (in progress)
+
+ChemStock is becoming an installable Windows app (`.exe`) with the server and the
+database built in, so a lab can use it on one computer without internet access
+and later share it with other computers on its network. It will update itself
+from GitHub Releases when online, and can be updated offline by running a newer
+installer. The plan is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the
+visual language in [docs/DESIGN.md](docs/DESIGN.md).
+
+Preview the interface in a browser (needs Docker and a `.env` file):
+
+```bash
+docker compose up -d --build
+```
+
+Then open http://localhost:8080. The API stays at http://localhost:8000.
+
+To work on the interface with live reload, start the API, then run
+`cd desktop && npm ci && npm run dev` and open http://localhost:5173.
+
+## Documentation
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): project rules and the workflow for changes
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the pieces fit together
+- [docs/DESIGN.md](docs/DESIGN.md): the visual language of the desktop app
+- [docs/STATUS.md](docs/STATUS.md): what is done and what comes next
 
 ## Tech stack
 
 Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2.0, PostgreSQL 17, Alembic, PyJWT,
 Argon2 (pwdlib), pytest, Ruff, Docker Compose and GitHub Actions (tests on Python
-3.12 and 3.13 against a real PostgreSQL database).
+3.12 and 3.13 against a real PostgreSQL database). The desktop app uses
+Svelte 5 and Vite, checked in CI with svelte-check and Vitest.
 
 ## Design decisions
 
