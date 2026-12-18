@@ -45,3 +45,24 @@ jobs:
         run: ruff check .
       - name: Test
         run: pytest -v
+
+  desktop:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Check (svelte-check, zero warnings)
+        run: npm run check
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
