@@ -1,6 +1,7 @@
 from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -19,6 +20,23 @@ app = FastAPI(
     title="ChemStock",
     description="Laboratory chemical inventory and safety management API",
     version="1.0.0",
+)
+
+# The Windows app shows the interface from its own origin and calls the bundled
+# server on 127.0.0.1, so the browser engine asks for CORS permission. Only the
+# Tauri window's origins are allowed: "http://tauri.localhost" on Windows and
+# "tauri://localhost" elsewhere. No cookies cross origins (bearer tokens only).
+DESKTOP_ORIGINS = [
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    "tauri://localhost",
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=DESKTOP_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 

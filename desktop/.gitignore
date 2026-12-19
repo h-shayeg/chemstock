@@ -1,2 +1,8 @@
 node_modules/
 dist/
+
+# Windows shell: Rust build output, generated schemas, and the bundled server
+# and PostgreSQL copied in by the installer build (see packaging/README.md)
+src-tauri/target/
+src-tauri/gen/
+src-tauri/resources/

@@ -62,3 +62,13 @@ These rules keep the project consistent. They apply to every change.
   `npm run build` must pass.
 - The access token is kept in `sessionStorage` only, so closing the app logs the
   user out.
+
+## Windows app rules
+
+- The Tauri shell (`desktop/src-tauri/`) stays small: it starts the server and
+  shows the window. Behaviour belongs in the API or the interface.
+- `cargo fmt` and `cargo clippy` without warnings for Rust changes.
+- The bundled server gets its settings as environment variables, like every
+  other setup; secrets stay in the data folder and never reach a log.
+- The app's version lives only in `desktop/package.json`. A release is a
+  `vX.Y.Z` tag that matches it (see `packaging/README.md`).
