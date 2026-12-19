@@ -36,12 +36,17 @@ run on every push.
 
 ## Desktop app (in progress)
 
-ChemStock is becoming an installable Windows app (`.exe`) with the server and the
+ChemStock is an installable Windows app (`.exe`) with the server and the
 database built in, so a lab can use it on one computer without internet access
-and later share it with other computers on its network. It will update itself
-from GitHub Releases when online, and can be updated offline by running a newer
-installer. The plan is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the
-visual language in [docs/DESIGN.md](docs/DESIGN.md).
+and later share it with other computers on its network. It updates itself from
+GitHub Releases when online, and can be updated offline by running a newer
+installer. The plan is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), the
+visual language in [docs/DESIGN.md](docs/DESIGN.md) and the progress in
+[docs/STATUS.md](docs/STATUS.md).
+
+Screens so far: login, the workbench (the store at a glance), the chemicals as
+periodic-table tiles with search, a chemical's page with its GHS safety data
+from PubChem and its bottles, and adding, editing and deleting chemicals.
 
 ### Windows installer
 

@@ -31,6 +31,17 @@
   --barium-ink: #2f6b22;
   --barium-wash: #e6f2e0;
 
+  /* Storage groups: the colour code of chemical stores (white = hatched) */
+  --store-flammable: var(--strontium);
+  --store-reactive: #e8b10c;
+  --store-health: #2f6bd1;
+  --store-general: var(--barium);
+
+  /* GHS pictograms keep the standard's colours in every theme */
+  --ghs-red: #d0021b;
+  --ghs-ink: #1b2238;
+  --ghs-paper: #ffffff;
+
   --font-fa: 'Vazirmatn Variable', 'Vazirmatn', Tahoma, sans-serif;
   --font-mono: 'IBM Plex Mono', 'Vazirmatn Variable', ui-monospace, Consolas, monospace;
   --radius: 6px;
@@ -63,6 +74,8 @@
   --barium: #7cc965;
   --barium-ink: #7cc965;
   --barium-wash: #1d3318;
+  --store-reactive: #f0c23c;
+  --store-health: #6f9cf0;
 }
 
 *,
@@ -133,6 +146,49 @@ p {
   border-block-end: 1px dashed var(--line);
   font-size: 0.82rem;
   color: var(--ink-3);
+}
+
+/* Storage-group swatches (tile stripes, legends) */
+.store-flammable {
+  background: var(--store-flammable);
+}
+
+.store-reactive {
+  background: var(--store-reactive);
+}
+
+.store-corrosive {
+  background: repeating-linear-gradient(45deg, var(--card) 0 3px, var(--ink) 3px 4px);
+}
+
+.store-health {
+  background: var(--store-health);
+}
+
+.store-general {
+  background: var(--store-general);
+}
+
+/* Cards that open something: a slow, soft lift under the pointer */
+.lift {
+  transition:
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lift:hover,
+.lift:focus-visible {
+  transform: translateY(-2px) scale(1.035);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lift,
+  .lift:hover,
+  .lift:focus-visible {
+    transition: none;
+    transform: none;
+  }
 }
 
 /* The bar across the top of a card: sheet number and date or version */
@@ -241,6 +297,41 @@ p {
   background: var(--strontium-wash);
   color: var(--ink);
   font-size: 0.92rem;
+}
+
+.muted {
+  color: var(--ink-2);
+}
+
+/* Status chips: expired or urgent (red), soon (amber), fine (green), none */
+.chip {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chip.expired,
+.chip.urgent {
+  background: var(--strontium-wash);
+  color: var(--strontium);
+}
+
+.chip.soon {
+  background: var(--sodium-wash);
+  color: var(--sodium-ink);
+}
+
+.chip.ok {
+  background: var(--barium-wash);
+  color: var(--barium-ink);
+}
+
+.chip.none {
+  background: var(--paper-2);
+  color: var(--ink-2);
 }
 
 .badge {
