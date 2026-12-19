@@ -1,23 +1,33 @@
-// ChemStock's Windows shell: starts the bundled server, waits until it answers,
-// then shows the interface in a native window (Windows' own WebView2).
+// ChemStock's Windows shell: shows the interface in a native window (Windows'
+// own WebView2), starts the bundled server and installs updates.
 //
 // The server (resources/server/chemstock-server.exe, see packaging/) runs the
-// API and its own PostgreSQL. It stops when its standard input closes, which
-// happens when this app exits, even after a crash, so PostgreSQL always shuts
-// down cleanly.
+// API and its own PostgreSQL. It prints its progress ("STAGE backup") on its
+// standard output; the shell passes it to the "getting ready" screen. The
+// server stops when its standard input closes, which happens when this app
+// exits, even after a crash, so PostgreSQL always shuts down cleanly.
+//
+// Commands for the interface (desktop/src/lib/desktop.js):
+//   startup_state                       progress so far; "startup" events follow
+//   check_update                        a newer release on GitHub, if any
+//   install_update / cancel_update      "update-progress", "update-stage" and
+//                                       "update-failed" events report on it
 
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::fs::OpenOptions;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use serde::Serialize;
+use tauri::async_runtime::JoinHandle;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// How long the first start may take (it creates the database).
 const START_TIMEOUT: Duration = Duration::from_secs(180);
@@ -26,6 +36,42 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The running server, if this app started one.
 struct Server(Mutex<Option<Child>>);
+
+/// One step of the server's start-up, as the server reported it.
+#[derive(Clone, Serialize)]
+struct Stage {
+    name: String,
+    detail: Option<String>,
+}
+
+/// What the "getting ready" screen shows.
+#[derive(Clone, Default, Serialize)]
+struct Startup {
+    stages: Vec<Stage>,
+    ready: bool,
+    failed: bool,
+}
+
+struct StartupState(Mutex<Startup>);
+
+/// The update found by check_update, waiting for install_update.
+struct PendingUpdate(Mutex<Option<Update>>);
+
+/// The download in progress, so that it can be cancelled.
+struct Download(Mutex<Option<JoinHandle<()>>>);
+
+#[derive(Serialize)]
+struct UpdateInfo {
+    version: String,
+    current_version: String,
+    notes: Option<String>,
+}
+
+#[derive(Clone, Serialize)]
+struct Progress {
+    downloaded: u64,
+    total: Option<u64>,
+}
 
 /// Where data and logs live: %LOCALAPPDATA%\ChemStockData. Its own folder, apart
 /// from the program and from the WebView's data, so neither uninstalling nor
@@ -110,7 +156,7 @@ fn start_server(app: &AppHandle, program: &Path, port: u16) -> Result<Child, Str
         .arg(port.to_string())
         .arg("--exit-on-stdin-close")
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null());
     #[cfg(windows)]
     {
@@ -139,6 +185,14 @@ fn stop_server(child: &mut Child) {
     let _ = child.wait();
 }
 
+fn stop_running_server(app: &AppHandle) {
+    let child = app.state::<Server>().0.lock().unwrap().take();
+    if let Some(mut child) = child {
+        stop_server(&mut child);
+        note(app, "server stopped");
+    }
+}
+
 fn server_has_exited(app: &AppHandle) -> bool {
     let state = app.state::<Server>();
     let mut server = state.0.lock().unwrap();
@@ -146,6 +200,61 @@ fn server_has_exited(app: &AppHandle) -> bool {
         Some(child) => !matches!(child.try_wait(), Ok(None)),
         None => true,
     }
+}
+
+/// Change the start-up state and tell the interface.
+fn update_startup(app: &AppHandle, change: impl FnOnce(&mut Startup)) {
+    let snapshot = {
+        let state = app.state::<StartupState>();
+        let mut startup = state.0.lock().unwrap();
+        change(&mut startup);
+        startup.clone()
+    };
+    let _ = app.emit("startup", snapshot);
+}
+
+/// Pass the server's "STAGE ..." and "DETAIL ..." lines to the interface.
+fn read_progress(app: AppHandle, stdout: ChildStdout) {
+    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+        if let Some(name) = line.strip_prefix("STAGE ") {
+            let stage = Stage {
+                name: name.trim().to_string(),
+                detail: None,
+            };
+            update_startup(&app, |startup| startup.stages.push(stage));
+        } else if let Some(detail) = line.strip_prefix("DETAIL ") {
+            let detail = detail.trim().to_string();
+            update_startup(&app, |startup| {
+                if let Some(last) = startup.stages.last_mut() {
+                    last.detail = Some(detail);
+                }
+            });
+        }
+    }
+}
+
+/// Wait until the server answers; the "getting ready" screen then gives way.
+fn wait_for_server(app: AppHandle, port: u16) {
+    let deadline = Instant::now() + START_TIMEOUT;
+    loop {
+        if is_healthy(port) {
+            update_startup(&app, |startup| startup.ready = true);
+            return;
+        }
+        if server_has_exited(&app) {
+            note(
+                &app,
+                "the server exited before it was ready; see server.log",
+            );
+            break;
+        }
+        if Instant::now() > deadline {
+            note(&app, "the server did not answer in time; see server.log");
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    update_startup(&app, |startup| startup.failed = true);
 }
 
 /// The main window. `api` is the bundled server's address; without it the
@@ -169,45 +278,114 @@ fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     if cfg!(debug_assertions) && !program.exists() {
         // `npm run tauri dev` without a built server: use the API that runs
         // in Docker or uvicorn, through Vite's "/api" proxy.
+        update_startup(app, |startup| startup.ready = true);
         open_window(app, None)?;
         return Ok(());
     }
 
     let port = free_port()?;
-    let child = start_server(app, &program, port)?;
+    let mut child = start_server(app, &program, port)?;
     note(app, &format!("server started on port {port}"));
+    let stdout = child.stdout.take();
     app.state::<Server>().0.lock().unwrap().replace(child);
 
-    // Wait for the server in the background; the window opens when it answers.
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let api = format!("http://127.0.0.1:{port}");
-        let deadline = Instant::now() + START_TIMEOUT;
-        loop {
-            if is_healthy(port) {
-                break;
-            }
-            if server_has_exited(&app) {
-                note(
-                    &app,
-                    "the server exited before it was ready; see server.log",
-                );
-                break;
-            }
-            if Instant::now() > deadline {
-                note(&app, "the server did not answer in time; see server.log");
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(300));
+    // The window opens at once and shows the "getting ready" screen.
+    open_window(app, Some(&format!("http://127.0.0.1:{port}")))?;
+    if let Some(stdout) = stdout {
+        let reader_app = app.clone();
+        std::thread::spawn(move || read_progress(reader_app, stdout));
+    }
+    let waiter_app = app.clone();
+    std::thread::spawn(move || wait_for_server(waiter_app, port));
+    Ok(())
+}
+
+#[tauri::command]
+fn startup_state(state: State<'_, StartupState>) -> Startup {
+    state.0.lock().unwrap().clone()
+}
+
+/// Look for a newer release. Offline or on any error: no update, no message.
+#[tauri::command]
+async fn check_update(
+    app: AppHandle,
+    pending: State<'_, PendingUpdate>,
+) -> Result<Option<UpdateInfo>, String> {
+    let updater = app.updater().map_err(|error| error.to_string())?;
+    match updater.check().await {
+        Ok(Some(update)) => {
+            let info = UpdateInfo {
+                version: update.version.clone(),
+                current_version: update.current_version.clone(),
+                notes: update.body.clone(),
+            };
+            pending.0.lock().unwrap().replace(update);
+            Ok(Some(info))
         }
-        // Even if the server failed, open the window: the login screen then
-        // says that it cannot reach the server.
-        if let Err(error) = open_window(&app, Some(&api)) {
-            note(&app, &format!("could not open the window: {error}"));
-            app.exit(1);
+        Ok(None) => Ok(None),
+        Err(error) => {
+            note(&app, &format!("update check failed: {error}"));
+            Ok(None)
+        }
+    }
+}
+
+/// Download the update (its signature is checked), stop the server, install.
+/// On Windows the installer then replaces the app and opens it again.
+#[tauri::command]
+fn install_update(
+    app: AppHandle,
+    pending: State<'_, PendingUpdate>,
+    download: State<'_, Download>,
+) -> Result<(), String> {
+    let update = pending
+        .0
+        .lock()
+        .unwrap()
+        .take()
+        .ok_or("no update to install")?;
+    let task_app = app.clone();
+    let handle = tauri::async_runtime::spawn(async move {
+        let progress_app = task_app.clone();
+        let finish_app = task_app.clone();
+        let mut downloaded: u64 = 0;
+        let result = update
+            .download(
+                move |chunk, total| {
+                    downloaded += chunk as u64;
+                    let _ = progress_app.emit("update-progress", Progress { downloaded, total });
+                },
+                move || {
+                    let _ = finish_app.emit("update-stage", "verify");
+                },
+            )
+            .await;
+        match result {
+            Ok(bytes) => {
+                let _ = task_app.emit("update-stage", "install");
+                note(&task_app, &format!("installing version {}", update.version));
+                stop_running_server(&task_app);
+                if let Err(error) = update.install(bytes) {
+                    // The server is already stopped: start everything again.
+                    note(&task_app, &format!("update install failed: {error}"));
+                    task_app.restart();
+                }
+            }
+            Err(error) => {
+                note(&task_app, &format!("update download failed: {error}"));
+                let _ = task_app.emit("update-failed", error.to_string());
+            }
         }
     });
+    download.0.lock().unwrap().replace(handle);
     Ok(())
+}
+
+#[tauri::command]
+fn cancel_update(download: State<'_, Download>) {
+    if let Some(handle) = download.0.lock().unwrap().take() {
+        handle.abort();
+    }
 }
 
 fn main() {
@@ -219,17 +397,23 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Server(Mutex::new(None)))
+        .manage(StartupState(Mutex::new(Startup::default())))
+        .manage(PendingUpdate(Mutex::new(None)))
+        .manage(Download(Mutex::new(None)))
+        .invoke_handler(tauri::generate_handler![
+            startup_state,
+            check_update,
+            install_update,
+            cancel_update
+        ])
         .setup(|app| setup(app.handle()))
         .build(tauri::generate_context!())
         .expect("ChemStock could not start")
         .run(|app, event| {
             if let RunEvent::Exit = event {
-                let child = app.state::<Server>().0.lock().unwrap().take();
-                if let Some(mut child) = child {
-                    stop_server(&mut child);
-                    note(app, "server stopped");
-                }
+                stop_running_server(app);
             }
         });
 }
