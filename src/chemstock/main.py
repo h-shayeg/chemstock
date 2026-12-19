@@ -1,3 +1,5 @@
+from importlib.metadata import version
+
 from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -19,7 +21,8 @@ from chemstock.web import routes as web
 app = FastAPI(
     title="ChemStock",
     description="Laboratory chemical inventory and safety management API",
-    version="1.0.0",
+    # The product's only version number is in pyproject.toml.
+    version=version("chemstock"),
 )
 
 # The Windows app shows the interface from its own origin and calls the bundled
@@ -89,4 +92,4 @@ def home() -> RedirectResponse:
 
 @app.get("/health", tags=["system"])
 def health_check() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "version": app.version}

@@ -25,8 +25,8 @@ Windows build machine. This folder holds the parts of that build.
    (`.exe.sig`).
 5. The installer is kept as a workflow artifact for 14 days. On a `vX.Y.Z` tag it
    also goes into a **draft** GitHub Release with `latest.json` and the notes
-   from `desktop/release-notes.md`. Installed apps see the new version only
-   after you publish the release on GitHub.
+   from the version's section of `CHANGELOG.md`. Installed apps see the new
+   version only after you publish the release on GitHub.
 
 The workflow runs on version tags, by hand (Actions, "Windows installer", "Run
 workflow"), and on pull requests that change the Windows build. Every other
@@ -41,14 +41,16 @@ end-to-end test on Linux (`tests/test_launcher.py`).
 
 ## Making a release
 
-1. In a pull request: raise `version` in `desktop/package.json` (the app's only
-   version number) and write the changes in `desktop/release-notes.md`, in
-   Persian, one `- ` line each. Merge it.
-2. Tag `main`: `git tag v0.2.0 && git push origin v0.2.0`.
+1. In a pull request: raise `version` in `pyproject.toml` (ChemStock's only
+   version number, for the API and the app alike) and add a `## <version>`
+   section to `CHANGELOG.md`, in Persian, one `- ` line per change. Merge it.
+2. Tag `main`: `git tag v1.2.0 && git push origin v1.2.0`.
 3. Wait for the workflow, look at the draft release, then press "Publish
    release". From then on, installed apps with internet offer the update.
 
-The workflow stops if the tag and `desktop/package.json` disagree.
+The workflow stops if the tag and `pyproject.toml` disagree, or if
+`CHANGELOG.md` has no section for the version. Version 1.0.0 was the API alone;
+1.1.0 is the first with the Windows app.
 
 ## The updater key
 

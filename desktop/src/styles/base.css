@@ -135,6 +135,18 @@ p {
   color: var(--ink-3);
 }
 
+/* The bar across the top of a card: sheet number and date or version */
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1.75rem;
+  border-block-end: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+
 .field {
   display: grid;
   gap: 0.35rem;

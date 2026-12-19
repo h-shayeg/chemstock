@@ -7,7 +7,9 @@ it in every pull request.
 
 ## Where things stand
 
-- **API 1.0.0**: complete and tested (650+ tests): chemicals, bottles, storage
+- **Version**: 1.1.0, the first release with the Windows app (1.0.0 was the API
+  alone). The number lives only in `pyproject.toml`; notes in `CHANGELOG.md`.
+- **API**: complete and tested (650+ tests): chemicals, bottles, storage
   conflicts, expiry and low-stock alerts, GHS data from PubChem, users, roles and
   permissions. CORS allows the Windows app's window (`DESKTOP_ORIGINS` in
   `main.py`).
@@ -16,7 +18,7 @@ it in every pull request.
 - **Desktop app** (`desktop/`, Svelte 5 + Vite): design tokens (flame-test
   palette), caesium logo, flask gauge, login screen, a placeholder workbench,
   the "getting ready" screen (`Splash.svelte`) and the update dialog
-  (`UpdateDialog.svelte`). Browser preview: `docker compose up -d --build`, then
+  (`UpdateDialog.svelte`), which share `StepList.svelte`. Browser preview: `docker compose up -d --build`, then
   http://localhost:8080 (the two Windows-only screens do not appear there).
 - **Windows installer** (`desktop/src-tauri/`, `packaging/`,
   `src/chemstock/launcher.py`): Tauri 2 shell, API frozen with PyInstaller,
@@ -48,8 +50,8 @@ it in every pull request.
 
 ## Known gaps
 
-- Online updates can only be tried once two releases are published: install
-  v0.1.0, then publish a later version.
+- Online updates can only be tried once two app releases are published:
+  install 1.1.0, then publish a later version (1.1.1 or 1.2.0).
 - Restoring a backup is manual for now (`pg_restore` from
   `resources\postgres\bin`); a restore button belongs with the settings screen.
 - The first login comes from `initial-password.txt`; a first-run screen and
@@ -73,8 +75,8 @@ it in every pull request.
   CI tests run against PostgreSQL 17. The launcher sets them from `server.json`.
 - svelte-check runs with `--no-tsconfig` and TypeScript 5 pinned, because its
   TypeScript 7 backend cannot check plain-JavaScript Svelte files that way.
-- Releases: raise `version` in `desktop/package.json`, write
-  `desktop/release-notes.md`, merge, tag `vX.Y.Z`, publish the draft release.
+- Releases: raise `version` in `pyproject.toml`, add its section to
+  `CHANGELOG.md`, merge, tag `vX.Y.Z`, publish the draft release.
   The updater's private key is a GitHub secret; its public key is in
   `tauri.conf.json` (`packaging/README.md`, "The updater key").
 - Step 4 adds screens to the workbench (`Home.svelte`); its sheet number follows

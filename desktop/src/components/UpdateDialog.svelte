@@ -7,6 +7,7 @@
   import { faDate, toFaDigits } from '../lib/format.js';
   import { noteItems } from '../lib/startup.js';
   import Flask from './Flask.svelte';
+  import StepList from './StepList.svelte';
 
   let { info, onClose } = $props();
 
@@ -28,12 +29,13 @@
     ['install', 'بستن برنامه و نصب'],
     ['reopen', 'باز شدن دوباره و پشتیبان‌گیری'],
   ];
-  const order = STEPS.map(([key]) => key);
-  const stepState = (key) => {
-    const now = order.indexOf(phase);
-    const index = order.indexOf(key);
-    return index < now ? 'done' : index === now ? 'current' : 'pending';
-  };
+  const updateSteps = $derived(
+    STEPS.map(([key, label], index) => {
+      const now = STEPS.findIndex(([step]) => step === phase);
+      const state = index < now ? 'done' : index === now ? 'current' : 'pending';
+      return { key, label, state };
+    }),
+  );
 
   onMount(() => {
     primary?.focus();
@@ -165,30 +167,7 @@
           </div>
         </div>
 
-        <ol class="steps" aria-live="polite">
-          {#each STEPS as [key, label] (key)}
-            <li class={stepState(key)}>
-              <svg viewBox="0 0 22 22" aria-hidden="true">
-                {#if stepState(key) === 'done'}
-                  <circle cx="11" cy="11" r="10" class="done-bg" /><path
-                    d="M6.5 11.5l3 3 6-6.5"
-                    class="tick"
-                  />
-                {:else if stepState(key) === 'current'}
-                  <circle cx="11" cy="11" r="9" class="ring" /><circle
-                    cx="11"
-                    cy="11"
-                    r="4.5"
-                    class="dot"
-                  />
-                {:else}
-                  <circle cx="11" cy="11" r="9" class="waiting" />
-                {/if}
-              </svg>
-              <span>{label}</span>
-            </li>
-          {/each}
-        </ol>
+        <StepList steps={updateSteps} />
 
         <div class="actions bordered">
           {#if phase === 'download'}
@@ -219,16 +198,6 @@
     border: 1px solid var(--ink);
     border-radius: var(--radius);
     box-shadow: 0 2px 0 var(--ink);
-  }
-
-  .card-head {
-    display: flex;
-    justify-content: space-between;
-    padding: 0.6rem 1.75rem;
-    border-block-end: 1px solid var(--line);
-    font-family: var(--font-mono);
-    font-size: 0.82rem;
-    color: var(--ink-2);
   }
 
   .body {
@@ -387,81 +356,7 @@
     color: var(--copper-deep);
   }
 
-  .steps {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .steps li {
-    display: flex;
-    gap: 0.75rem;
-    align-items: center;
-    color: var(--ink-3);
-  }
-
-  .steps svg {
-    width: 20px;
-    height: 20px;
-    flex: 0 0 20px;
-  }
-
-  .steps .current {
-    color: var(--copper-deep);
-    font-weight: 700;
-  }
-
-  .steps .done {
-    color: var(--barium-ink);
-  }
-
-  .done-bg {
-    fill: var(--barium-wash);
-  }
-
-  .tick {
-    fill: none;
-    stroke: var(--barium-ink);
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .ring {
-    fill: none;
-    stroke: var(--copper);
-    stroke-width: 2;
-  }
-
-  .dot {
-    fill: var(--copper);
-    animation: pulse 1s ease-in-out infinite alternate;
-  }
-
-  .waiting {
-    fill: none;
-    stroke: var(--ink-3);
-    stroke-width: 1.5;
-    stroke-dasharray: 3 3;
-  }
-
-  @keyframes pulse {
-    from {
-      opacity: 0.35;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .dot {
-      animation: none;
-    }
-
     .bar div {
       transition: none;
     }
