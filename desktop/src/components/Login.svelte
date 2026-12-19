@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte';
-  import { login } from '../lib/api.js';
+  import { login, serverVersion } from '../lib/api.js';
   import { faDate, toFaDigits } from '../lib/format.js';
   import Flask from './Flask.svelte';
   import Logo from './Logo.svelte';
@@ -8,7 +8,7 @@
   let { onLoggedIn } = $props();
 
   const today = faDate(new Date());
-  const version = toFaDigits(__APP_VERSION__);
+  let version = $state('');
   const FLAMES = [
     { symbol: 'Cu', name: 'مس', token: 'copper' },
     { symbol: 'Na', name: 'سدیم', token: 'sodium' },
@@ -25,7 +25,12 @@
   let error = $state('');
   let usernameInput;
 
-  onMount(() => usernameInput?.focus());
+  onMount(() => {
+    usernameInput?.focus();
+    serverVersion()
+      .then((number) => (version = toFaDigits(number)))
+      .catch(() => {}); // no server yet: the version line stays hidden
+  });
 
   function checkCaps(event) {
     capsOn = event.getModifierState?.('CapsLock') ?? false;
@@ -127,7 +132,7 @@
         </button>
       </form>
 
-      <p class="foot">نسخه‌ی {version}</p>
+      {#if version}<p class="foot">نسخه‌ی {version}</p>{/if}
     </div>
   </section>
 

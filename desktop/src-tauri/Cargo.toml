@@ -1,6 +1,7 @@
 [package]
 name = "chemstock-desktop"
-# The app's version lives in desktop/package.json (tauri.conf.json reads it).
+# Not the app's version: the Windows build passes pyproject.toml's version to
+# Tauri. Local builds without it show 0.0.0.
 version = "0.0.0"
 description = "ChemStock's Windows shell: the interface in a native window, with the bundled server"
 license = "MIT"
@@ -13,6 +14,10 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+serde = { version = "1", features = ["derive"] }
+# Needed by tauri::generate_context!() once tauri.conf.json configures plugins.
+serde_json = "1"
 
 # A small, fast program.
 [profile.release]

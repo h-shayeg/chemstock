@@ -1,7 +1,6 @@
 {
   "name": "chemstock-desktop",
   "private": true,
-  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -22,6 +21,7 @@
   },
   "dependencies": {
     "@fontsource-variable/vazirmatn": "^5.3.1",
-    "@fontsource/ibm-plex-mono": "^5.3.2"
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@tauri-apps/api": "^2.13.0"
   }
 }

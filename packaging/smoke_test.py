@@ -21,6 +21,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -63,9 +64,25 @@ def http(
         return error.code, dict(error.headers), error.read()
 
 
-def start_server(
-    command: list[str], data_dir: Path, pg_bin: Path
-) -> tuple[subprocess.Popen, str]:
+class Server:
+    """The running server, and the progress lines it printed ("STAGE ...")."""
+
+    def __init__(self, process: subprocess.Popen, base: str, lines: list[str]):
+        self.process, self.base, self.lines = process, base, lines
+        self.reader: threading.Thread | None = None
+
+    def stages(self) -> list[str]:
+        return [line.split()[1] for line in self.lines if line.startswith("STAGE ")]
+
+
+def _read_progress(stream, lines: list[str]) -> None:
+    for raw in stream:
+        line = raw.decode(errors="replace").rstrip()
+        lines.append(line)
+        print(line, flush=True)
+
+
+def start_server(command: list[str], data_dir: Path, pg_bin: Path) -> Server:
     port = free_port()
     process = subprocess.Popen(
         [
@@ -79,7 +96,11 @@ def start_server(
             "--exit-on-stdin-close",
         ],
         stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
     )
+    lines: list[str] = []
+    reader = threading.Thread(target=_read_progress, args=(process.stdout, lines))
+    reader.start()
     base = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + START_TIMEOUT_SECONDS
     while time.monotonic() < deadline:
@@ -90,7 +111,9 @@ def start_server(
         try:
             status, _, _ = http("GET", base + "/health")
             if status == 200:
-                return process, base
+                server = Server(process, base, lines)
+                server.reader = reader
+                return server
         except OSError:
             pass
         time.sleep(0.5)
@@ -98,7 +121,8 @@ def start_server(
     raise SmokeTestError(f"the server did not answer within {START_TIMEOUT_SECONDS} s")
 
 
-def stop_server(process: subprocess.Popen, data_dir: Path) -> None:
+def stop_server(server: Server, data_dir: Path) -> None:
+    process = server.process
     assert process.stdin is not None
     process.stdin.close()  # what the Windows shell does when it closes
     try:
@@ -106,6 +130,8 @@ def stop_server(process: subprocess.Popen, data_dir: Path) -> None:
     except subprocess.TimeoutExpired:
         process.kill()
         raise SmokeTestError("the server did not stop when its input closed") from None
+    if server.reader is not None:
+        server.reader.join(timeout=10)
     if code != 0:
         raise SmokeTestError(f"the server stopped with exit code {code}")
     if (data_dir / "pgdata" / "postmaster.pid").exists():
@@ -177,21 +203,27 @@ def print_logs(data_dir: Path) -> None:
 
 def run(command: list[str], pg_bin: Path, data_dir: Path) -> None:
     print("1/2 first start", flush=True)
-    process, base = start_server(command, data_dir, pg_bin)
+    server = start_server(command, data_dir, pg_bin)
     try:
         username, password = read_initial_login(data_dir)
-        check_login(base, username, password)
-        check_cors(base)
+        check_login(server.base, username, password)
+        check_cors(server.base)
     finally:
-        stop_server(process, data_dir)
+        stop_server(server, data_dir)
+    if server.stages() != ["init", "start", "migrate", "open"]:
+        raise SmokeTestError(f"first start reported {server.stages()}")
     first_password_file = (data_dir / "initial-password.txt").read_bytes()
 
     print("2/2 second start", flush=True)
-    process, base = start_server(command, data_dir, pg_bin)
+    server = start_server(command, data_dir, pg_bin)
     try:
-        check_login(base, username, password)
+        check_login(server.base, username, password)
     finally:
-        stop_server(process, data_dir)
+        stop_server(server, data_dir)
+    if server.stages() != ["start", "open"]:
+        raise SmokeTestError(f"second start reported {server.stages()}")
+    if (data_dir / "backups").exists():
+        raise SmokeTestError("a backup was made although the database did not change")
     if (data_dir / "initial-password.txt").read_bytes() != first_password_file:
         raise SmokeTestError("the second start changed the initial password")
     check_logs_hold_no_secret(data_dir, password)

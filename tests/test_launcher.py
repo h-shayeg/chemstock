@@ -14,7 +14,8 @@ from pathlib import Path
 import pytest
 
 from chemstock import launcher
-from chemstock.config import MIN_SECRET_KEY_LENGTH
+from chemstock.config import MIN_SECRET_KEY_LENGTH, get_settings
+from chemstock.db import get_engine
 from chemstock.users import validate_password
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -103,10 +104,96 @@ def test_migrations_are_found_from_the_repository() -> None:
     assert (launcher.default_migrations_dir() / "env.py").is_file()
 
 
-@pytest.mark.skipif(
+def test_progress_lines_for_the_windows_shell(capsys: pytest.CaptureFixture) -> None:
+    launcher.report("STAGE", "backup")
+    launcher.report("DETAIL", "backups\\chemstock_x.dump")
+
+    assert capsys.readouterr().out == (
+        "STAGE backup\nDETAIL backups\\chemstock_x.dump\n"
+    )
+
+
+def test_only_the_newest_backups_are_kept(tmp_path: Path) -> None:
+    names = [f"chemstock_2026-12-{day:02d}_120000_abc.dump" for day in range(1, 14)]
+    for name in names:
+        (tmp_path / name).write_bytes(b"x")
+    (tmp_path / "notes.txt").write_text("not a backup")
+
+    launcher.prune_backups(tmp_path, keep=10)
+
+    kept = sorted(path.name for path in tmp_path.glob("chemstock_*.dump"))
+    assert kept == names[-10:]
+    assert (tmp_path / "notes.txt").exists()
+
+
+needs_postgres_programs = pytest.mark.skipif(
     not os.environ.get("CHEMSTOCK_PG_BIN"),
     reason="set CHEMSTOCK_PG_BIN to PostgreSQL's bin folder to run this test",
 )
+
+
+@needs_postgres_programs
+def test_backup_comes_before_the_database_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """An older database is saved with pg_dump, then brought up to date."""
+    from alembic import command
+    from alembic.script import ScriptDirectory
+
+    password = "only-for-this-test"
+    postgres = launcher.Postgres(Path(os.environ["CHEMSTOCK_PG_BIN"]), tmp_path)
+    postgres.initialize(password)
+    port = launcher.free_port()
+    postgres.start(port)
+    try:
+        for name, value in {
+            "POSTGRES_HOST": "127.0.0.1",
+            "POSTGRES_PORT": str(port),
+            "POSTGRES_USER": launcher.DB_USER,
+            "POSTGRES_PASSWORD": password,
+            "POSTGRES_DB": launcher.DB_NAME,
+            "SECRET_KEY": "k" * MIN_SECRET_KEY_LENGTH,
+        }.items():
+            monkeypatch.setenv(name, value)
+        get_settings.cache_clear()
+        get_engine.cache_clear()
+        launcher.create_database()
+        migrations = launcher.default_migrations_dir()
+        config = launcher.alembic_config(migrations)
+        script = ScriptDirectory.from_config(config)
+        head = script.get_current_head()
+        previous = script.get_revision(head).down_revision
+        command.upgrade(config, previous)  # the database of an older version
+        capsys.readouterr()
+
+        launcher.update_schema(tmp_path, migrations, postgres, port, password)
+
+        out = capsys.readouterr().out
+        assert out.index("STAGE backup") < out.index("STAGE migrate")
+        backups = list((tmp_path / launcher.BACKUP_DIR).glob("chemstock_*.dump"))
+        assert len(backups) == 1
+        assert previous in backups[0].name
+        assert f"DETAIL backups\\{backups[0].name}" in out
+        assert launcher.schema_revisions(migrations) == (head, head)
+        listing = subprocess.run(
+            [postgres.tool("pg_restore"), "--list", str(backups[0])],
+            capture_output=True,
+            check=True,
+        )
+        assert b"alembic_version" in listing.stdout
+
+        launcher.update_schema(tmp_path, migrations, postgres, port, password)
+
+        assert capsys.readouterr().out == ""  # up to date: no backup, no step
+        assert len(list((tmp_path / launcher.BACKUP_DIR).iterdir())) == 1
+    finally:
+        get_engine().dispose()
+        get_settings.cache_clear()
+        get_engine.cache_clear()
+        postgres.stop()
+
+
+@needs_postgres_programs
 def test_bundled_server_end_to_end() -> None:
     """First start, login, CORS, clean stop and second start, for real."""
     result = subprocess.run(

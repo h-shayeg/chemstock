@@ -15,6 +15,7 @@ from PyInstaller.utils.hooks import (
     collect_data_files,
     collect_dynamic_libs,
     collect_submodules,
+    copy_metadata,
 )
 
 ROOT = Path(SPECPATH).parent  # SPECPATH is set by PyInstaller
@@ -23,6 +24,7 @@ ROOT = Path(SPECPATH).parent  # SPECPATH is set by PyInstaller
 # templates, style sheet and font.
 datas = [(str(ROOT / "migrations"), "migrations")]
 datas += collect_data_files("chemstock")
+datas += copy_metadata("chemstock")  # the version number the API reports
 binaries = []
 
 # Modules imported by name at run time, which PyInstaller cannot see.

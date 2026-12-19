@@ -70,5 +70,12 @@ These rules keep the project consistent. They apply to every change.
 - `cargo fmt` and `cargo clippy` without warnings for Rust changes.
 - The bundled server gets its settings as environment variables, like every
   other setup; secrets stay in the data folder and never reach a log.
-- The app's version lives only in `desktop/package.json`. A release is a
-  `vX.Y.Z` tag that matches it (see `packaging/README.md`).
+- ChemStock has one version number, in `pyproject.toml`, for the whole
+  product: the API reports it (`/health`, `/docs`), the interface shows it from
+  `/health`, and the Windows build passes it to Tauri. No other file sets a
+  version (`tests/test_version.py` checks this).
+- A release: raise the version, add its section to `CHANGELOG.md` (Persian, one
+  "- " line per change; the app shows it when it offers the update), merge, and
+  push a `vX.Y.Z` tag that matches. See `packaging/README.md`.
+- A change to the database schema ships as an Alembic migration only: the app
+  backs up and migrates by itself on the next start.

@@ -12,13 +12,25 @@ On every start it:
 2. on the first start, writes server.json with a random SECRET_KEY and database
    password, and creates a PostgreSQL cluster in <data-dir>/pgdata;
 3. starts PostgreSQL on a free port, reachable from this computer only;
-4. creates the database if needed and runs the Alembic migrations;
+4. creates the database if needed; when a new version must change the
+   database, first saves a full backup (pg_dump) in <data-dir>/backups, then
+   runs the Alembic migrations;
 5. if there is no user yet, creates the owner account "admin" and writes its
    one-time password to initial-password.txt (never to a log);
 6. serves the API on 127.0.0.1 until it is asked to stop, then stops PostgreSQL.
 
 The settings reach the API as environment variables, as in every other setup.
 For development it also runs as ``python -m chemstock.launcher``.
+
+Progress goes to standard output, one line per step, for the Windows shell's
+"getting ready" screen (logs go to standard error and server.log):
+
+    STAGE init       first start: creating the database cluster
+    STAGE start      starting PostgreSQL
+    STAGE backup     backing up before the database changes
+    DETAIL <text>    about the current step (the backup's file name)
+    STAGE migrate    changing the database for this version
+    STAGE open       the API starts; the window opens next
 """
 
 import argparse
@@ -33,6 +45,7 @@ import sys
 import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from types import TracebackType
@@ -49,6 +62,9 @@ PASSWORD_FILE = "initial-password.txt"
 LOCK_FILE = "server.lock"
 PGDATA_DIR = "pgdata"
 LOG_DIR = "logs"
+BACKUP_DIR = "backups"
+BACKUPS_KEPT = 10
+BACKUP_TIMEOUT_SECONDS = 1800
 
 PG_START_TIMEOUT_SECONDS = 120
 PG_STOP_TIMEOUT_SECONDS = 60
@@ -60,6 +76,11 @@ PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 
 class LauncherError(RuntimeError):
     """A problem that stops the server from starting; the message says why."""
+
+
+def report(kind: str, text: str) -> None:
+    """One progress line for the Windows shell (see the module docstring)."""
+    print(f"{kind} {text}", flush=True)
 
 
 # --- Files in the data folder -------------------------------------------------
@@ -327,7 +348,7 @@ def default_migrations_dir() -> Path:
     for base in (Path(__file__).resolve().parents[2], Path.cwd()):
         if (base / "migrations" / "env.py").is_file():
             return base / "migrations"
-    return Path.cwd() / "migrations"  # run_migrations() reports it missing
+    return Path.cwd() / "migrations"  # alembic_config() reports it missing
 
 
 def configure_environment(config: ServerConfig, db_port: int, pg_bin: Path) -> None:
@@ -381,9 +402,7 @@ def create_database() -> None:
     log.info("psycopg %s, %s driver", psycopg.__version__, psycopg.pq.__impl__)
 
 
-def run_migrations(migrations_dir: Path) -> None:
-    """Bring the database schema up to date (alembic upgrade head)."""
-    from alembic import command
+def alembic_config(migrations_dir: Path):  # -> alembic.config.Config
     from alembic.config import Config
 
     if not (migrations_dir / "env.py").is_file():
@@ -391,7 +410,94 @@ def run_migrations(migrations_dir: Path) -> None:
     config = Config()
     config.set_main_option("script_location", str(migrations_dir))
     config.set_main_option("path_separator", "os")
-    command.upgrade(config, "head")
+    return config
+
+
+def schema_revisions(migrations_dir: Path) -> tuple[str | None, str]:
+    """The database's Alembic revision (None: empty) and this version's head."""
+    from alembic.runtime.migration import MigrationContext
+    from alembic.script import ScriptDirectory
+
+    from chemstock.db import get_engine
+
+    head = ScriptDirectory.from_config(
+        alembic_config(migrations_dir)
+    ).get_current_head()
+    if head is None:
+        raise LauncherError(f"No migrations in {migrations_dir}")
+    with get_engine().connect() as connection:
+        current = MigrationContext.configure(connection).get_current_revision()
+    return current, head
+
+
+def prune_backups(folder: Path, keep: int = BACKUPS_KEPT) -> None:
+    """Keep the newest backups only (their names sort by time)."""
+    for old in sorted(folder.glob("chemstock_*.dump"))[:-keep]:
+        old.unlink()
+
+
+def backup_database(
+    data_dir: Path, postgres: Postgres, port: int, password: str, revision: str
+) -> Path:
+    """Save the whole database with pg_dump; pg_restore can bring it back."""
+    folder = data_dir / BACKUP_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    target = folder / f"chemstock_{stamp}_{revision}.dump"
+    partial = target.with_suffix(".partial")
+    result = subprocess.run(
+        [
+            postgres.tool("pg_dump"),
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--username",
+            DB_USER,
+            "--format",
+            "custom",
+            "--file",
+            str(partial),
+            DB_NAME,
+        ],
+        env={**os.environ, "PGPASSWORD": password},
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        timeout=BACKUP_TIMEOUT_SECONDS,
+    )
+    if result.returncode != 0:
+        partial.unlink(missing_ok=True)
+        output = (result.stdout + result.stderr).decode(errors="replace").strip()
+        raise LauncherError(
+            "The backup before updating the database failed, so the database "
+            f"was not changed. pg_dump said:\n{output}"
+        )
+    partial.rename(target)
+    prune_backups(folder)
+    log.info("Backed up the database to %s", target)
+    return target
+
+
+def update_schema(
+    data_dir: Path,
+    migrations_dir: Path,
+    postgres: Postgres,
+    port: int,
+    password: str,
+) -> None:
+    """Run the migrations this version needs, after a backup of the old data."""
+    from alembic import command
+
+    current, head = schema_revisions(migrations_dir)
+    if current == head:
+        return
+    if current is not None:  # an existing database: keep a copy first
+        report("STAGE", "backup")
+        backup = backup_database(data_dir, postgres, port, password, current)
+        report("DETAIL", f"{BACKUP_DIR}\\{backup.name}")
+    report("STAGE", "migrate")
+    log.info("Updating the database from %s to %s", current or "empty", head)
+    command.upgrade(alembic_config(migrations_dir), "head")
 
 
 def ensure_owner(data_dir: Path) -> None:
@@ -516,16 +622,19 @@ def run(args: argparse.Namespace, data_dir: Path) -> None:
     config = load_or_create_config(data_dir)
     postgres = Postgres(pg_bin, data_dir)
     if not postgres.is_initialized():
+        report("STAGE", "init")
         log.info("First start: creating the database cluster in %s", postgres.pgdata)
         postgres.initialize(config.db_password)
 
+    report("STAGE", "start")
     db_port = free_port()
     postgres.start(db_port)
     try:
         configure_environment(config, db_port, pg_bin)
         create_database()
-        run_migrations(migrations_dir)
+        update_schema(data_dir, migrations_dir, postgres, db_port, config.db_password)
         ensure_owner(data_dir)
+        report("STAGE", "open")
         serve(args.port or free_port(), args.exit_on_stdin_close)
     finally:
         postgres.stop()
