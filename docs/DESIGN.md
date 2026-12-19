@@ -47,9 +47,23 @@ switched on from the settings screen.
   the amount left, coloured by status. It fills when it appears and its surface
   moves gently.
 - **Figure captions** under illustrations and charts ("شکل ۱ — …").
-- Planned: element tiles for chemicals (CAS number in the corner, like an atomic
-  number), GHS diamonds for hazard classes, and a "broken bond" line between two
-  bottles that must not be stored together.
+- **Divider tabs** (`AppShell.svelte`): the app's parts are notebook divider
+  tabs at the side, each with its flame colour; parts of later steps are dimmed.
+- **Element tiles** (`ElementTile.svelte`): every chemical is a periodic-table
+  tile, with the CAS number where the atomic number would be, the formula with
+  real subscripts, the name and the stock. Dashboard figures use the same tile
+  with a two-letter code (Ch, Bt, Ex, Lw, Cf).
+- **Storage-group stripe**: the edge of a tile shows the chemical's storage
+  group in the colour code of chemical stores: red flammable, yellow oxidizing
+  or reactive, white (hatched) corrosive, blue health hazard, green general
+  (`storageGroup()` in `lib/chemicals.js`, colours `--store-*`).
+- **GHS diamonds** (`GhsPictogram.svelte`): GHS01 to GHS09, in the standard's
+  own red, white and black in every theme.
+- **Soft lift**: a card that opens something rises a little and grows by 3.5%
+  under the pointer, over 0.35 s (`.lift` in `base.css`); no movement when the
+  system asks for reduced motion.
+- Planned: a "broken bond" line between two bottles that must not be stored
+  together, and the 3D warehouse map (step 5).
 
 ## Avoid
 

@@ -209,3 +209,26 @@ def test_bundled_server_end_to_end() -> None:
     )
 
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
+
+
+@needs_postgres_programs
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="SIGTERM cannot be caught on Windows"
+)
+def test_sigterm_still_stops_postgresql(tmp_path: Path) -> None:
+    """Ctrl+C or a service manager's SIGTERM ends the server cleanly too."""
+    import signal
+
+    sys.path.insert(0, str(ROOT / "packaging"))
+    import smoke_test
+
+    data_dir = tmp_path / "data"
+    server = smoke_test.start_server(
+        [sys.executable, "-m", "chemstock.launcher"],
+        data_dir,
+        Path(os.environ["CHEMSTOCK_PG_BIN"]),
+    )
+    server.process.send_signal(signal.SIGTERM)
+
+    assert server.process.wait(timeout=90) == 0
+    assert not (data_dir / "pgdata" / "postmaster.pid").exists()

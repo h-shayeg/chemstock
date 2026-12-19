@@ -39,6 +39,7 @@ import logging
 import os
 import secrets
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -555,6 +556,11 @@ def serve(port: int, exit_on_stdin_close: bool) -> None:
         threading.Thread(
             target=_stop_when_stdin_closes, args=(server,), daemon=True
         ).start()
+    # uvicorn shuts down on Ctrl+C or SIGTERM, then raises the same signal again
+    # with the handler it found. Without these handlers that would end the
+    # process before run() can stop PostgreSQL.
+    for name in ("SIGINT", "SIGTERM"):
+        signal.signal(getattr(signal, name), lambda *_: None)
     log.info("Serving the API on http://127.0.0.1:%d", port)
     server.run()
 

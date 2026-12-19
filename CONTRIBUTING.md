@@ -63,6 +63,17 @@ These rules keep the project consistent. They apply to every change.
 - The access token is kept in `sessionStorage` only, so closing the app logs the
   user out.
 
+## Interface code style
+
+- Prettier formats `desktop/` (`.prettierrc.json`: single quotes, 100
+  characters, the Svelte plugin). Run `npm run format` before a commit; CI runs
+  `npm run format:check`.
+- One component per idea, shared rather than copied: `ElementTile`, `Formula`,
+  `Panel`, `SheetHead`, `StepList`. Rules about chemicals live in
+  `lib/chemicals.js`, formatting in `lib/format.js`, addresses in
+  `lib/routes.js`, API calls in `lib/api.js`.
+- Screens have addresses (`#/chemicals/12`), so the back button works.
+
 ## Windows app rules
 
 - The Tauri shell (`desktop/src-tauri/`) stays small: it starts the server and
